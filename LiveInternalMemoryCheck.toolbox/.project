@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<projectDescription>
+	<name>LiveInternalMemoryCheck</name>
+	<comment></comment>
+	<projects>
+	</projects>
+	<buildSpec>
+		<buildCommand>
+			<name>toolbox.builder.TLAParserBuilder</name>
+			<arguments>
+			</arguments>
+		</buildCommand>
+	</buildSpec>
+	<natures>
+		<nature>toolbox.natures.TLANature</nature>
+	</natures>
+	<linkedResources>
+		<link>
+			<name>InternalMemory.tla</name>
+			<type>1</type>
+			<location>/Users/mac/Desktop/356/InternalMemory.tla</location>
+		</link>
+		<link>
+			<name>LiveInternalMemory.tla</name>
+			<type>1</type>
+			<location>/Users/mac/Desktop/356/LiveInternalMemory.tla</location>
+		</link>
+		<link>
+			<name>LiveInternalMemoryCheck.tla</name>
+			<type>1</type>
+			<locationURI>PARENT-1-PROJECT_LOC/LiveInternalMemoryCheck.tla</locationURI>
+		</link>
+		<link>
+			<name>MemoryInterface.tla</name>
+			<type>1</type>
+			<location>/Users/mac/Desktop/356/MemoryInterface.tla</location>
+		</link>
+	</linkedResources>
+</projectDescription>

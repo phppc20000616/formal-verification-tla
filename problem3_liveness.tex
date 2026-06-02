@@ -1,0 +1,297 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath, amssymb}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+\geometry{top=1in, bottom=1in, left=1.15in, right=1.15in}
+
+%──────────────────────────────────────────────────────────
+% Macros
+%──────────────────────────────────────────────────────────
+\newcommand{\EN}[1]{\textsc{Enabled}\!\left(#1\right)}
+\newcommand{\tla}[1]{\texttt{#1}}
+\newcommand{\true}{\mathit{true}}
+\newcommand{\false}{\mathit{false}}
+
+% right-side annotation in an align*
+\newcommand{\why}[1]{\quad\text{\small #1}}
+
+%──────────────────────────────────────────────────────────
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Problem 3: Refinement Mappings and Fairness}
+\end{center}
+
+\bigskip
+
+%──────────────────────────────────────────────────────────
+\noindent\rule{\linewidth}{0.4pt}
+\smallskip
+\textbf{Background.}\;
+The \textsc{Enabled} predicate of an action $A$ in state $s$ is defined as
+$\EN{A} := \exists s'.\; A(s, s')$.
+Rules 1--4 provide a calculus for computing it without constructing
+explicit witnesses.
+\smallskip
+\noindent\rule{\linewidth}{0.4pt}
+
+\bigskip
+
+%══════════════════════════════════════════════════════════
+\section*{Part 1\quad Correctness of Rules 1--4}
+%══════════════════════════════════════════════════════════
+
+%──────────────────────────────────────────────────────────
+\subsection*{Rule 1.\;
+  $\EN{A \lor B}\;\equiv\;(\EN{A})\lor(\EN{B})$,\;
+  for any actions $A$, $B$}
+
+\begin{align*}
+  \EN{A \lor B}
+    &= \exists s'.\;[A(s,s') \lor B(s,s')]
+      \\
+    &\equiv (\exists s'.\;A(s,s')) \;\lor\; (\exists s'.\;B(s,s'))
+      && \text{\small ($\exists$ distributes over $\lor$)}
+      \\
+    &= \EN{A} \;\lor\; \EN{B}. \qquad\checkmark
+\end{align*}
+
+%──────────────────────────────────────────────────────────
+\subsection*{Rule 2.\;
+  $\EN{P \land A}\;\equiv\;P \land \EN{A}$,\;
+  for any state predicate $P$ and action $A$}
+
+A \emph{state predicate} $P$ depends only on $s$, not $s'$, so it
+factors out of the existential:
+\begin{align*}
+  \EN{P \land A}
+    &= \exists s'.\;[P(s) \land A(s,s')]
+      \\
+    &\equiv P(s) \;\land\; \exists s'.\;A(s,s')
+      && \text{\small ($P(s)$ is constant w.r.t.\ $s'$)}
+      \\
+    &= P \;\land\; \EN{A}. \qquad\checkmark
+\end{align*}
+
+%──────────────────────────────────────────────────────────
+\subsection*{Rule 3.\;
+  $\EN{A \land B}\;\equiv\;(\EN{A})\land(\EN{B})$,\;
+  provided no variable appears primed in \emph{both} $A$ and $B$}
+
+\textit{Proof.}\;($\Rightarrow$)\;
+A witness $s'$ satisfying $A\land B$ simultaneously witnesses $\EN{A}$
+and $\EN{B}$.
+
+($\Leftarrow$)\;
+Let $s_1'$ witness $\EN{A}$ and $s_2'$ witness $\EN{B}$.
+Since $A$ and $B$ constrain \emph{disjoint} sets of primed variables,
+define $s'$ by
+$s'[x] = s_1'[x]$ for variables primed in $A$,
+and $s'[x] = s_2'[x]$ for variables primed in $B$.
+Then $A(s,s')=A(s,s_1')=\true$ and $B(s,s')=B(s,s_2')=\true$,
+so $\EN{A\land B}$ holds. \hfill$\checkmark$
+
+\smallskip
+\textit{The condition is essential.}\;
+Let $A=(x'=1)$ and $B=(x'=2)$.
+Then $\EN{A\land B}=\false$ (no $s'$ can satisfy both), yet
+$\EN{A}\land\EN{B}=\true\land\true=\true$, violating the rule.
+
+%──────────────────────────────────────────────────────────
+\subsection*{Rule 4.\;
+  $\EN{x'=\mathit{exp}}\equiv\true$\;\;and\;\;
+  $\EN{x'\in\mathit{exp}}\equiv(\mathit{exp}\neq\{\})$,\;
+  for any variable $x$ and state function $\mathit{exp}$}
+
+$\EN{x'=\mathit{exp}}$:\;
+Set $s'[x]:=\mathit{exp}(s)$; such an $s'$ always exists, so the
+condition is trivially satisfiable.
+Hence $\EN{x'=\mathit{exp}}\equiv\true$. \hfill$\checkmark$
+
+$\EN{x'\in\mathit{exp}}$:\;
+A state $s'$ with $s'[x]\in\mathit{exp}(s)$ exists if and only if
+$\mathit{exp}(s)\neq\{\}$.
+Hence $\EN{x'\in\mathit{exp}}\equiv(\mathit{exp}\neq\{\})$.
+\hfill$\checkmark$
+
+\bigskip
+
+%══════════════════════════════════════════════════════════
+\section*{Part 2\quad Computing $\EN{\tla{Do}(p)\lor\tla{Rsp}(p)}$}
+%══════════════════════════════════════════════════════════
+
+%──────────────────────────────────────────────────────────
+\subsection*{Action definitions}
+
+From \tla{InternalMemory.tla}, the two actions expand as follows.
+Let $\mathit{mem}_{\mathrm{new}}$ and $\mathit{buf}_{\mathrm{new}}$
+denote the obvious state functions (depending only on $s$):
+\begingroup\small
+\begin{align*}
+  \tla{Do}(p)
+    \;\triangleq\;\;
+    & \underbrace{(\tla{ctl}[p]=\texttt{"busy"})}_{P_{\mathrm{Do}}}
+      \;\land\;
+      \underbrace{
+        \begin{aligned}[t]
+          &(\tla{mem}'=\mathit{mem}_{\mathrm{new}})\\
+          &\land\; (\tla{buf}'=[\tla{buf}\;\tla{EXCEPT}\;![p]=\mathit{buf}_{\mathrm{new}}])\\
+          &\land\; (\tla{ctl}'=[\tla{ctl}\;\tla{EXCEPT}\;![p]=\texttt{"done"}])\\
+          &\land\; (\tla{memInt}'=\tla{memInt})
+        \end{aligned}
+      }_{A_{\mathrm{Do}}}
+  \\[8pt]
+  \tla{Rsp}(p)
+    \;\triangleq\;\;
+    & \underbrace{(\tla{ctl}[p]=\texttt{"done"})}_{P_{\mathrm{Rsp}}}
+      \;\land\;
+      \underbrace{
+        \begin{aligned}[t]
+          &(\tla{memInt}'=[\tla{memInt}\;\tla{EXCEPT}\;![p]=\tla{buf}[p]])\\
+          &\land\; (\tla{ctl}'=[\tla{ctl}\;\tla{EXCEPT}\;![p]=\texttt{"rdy"}])\\
+          &\land\; (\tla{mem}'=\tla{mem})
+          \land (\tla{buf}'=\tla{buf})
+        \end{aligned}
+      }_{A_{\mathrm{Rsp}}}
+\end{align*}
+\endgroup
+In each action every primed variable (\tla{mem}', \tla{buf}',
+\tla{ctl}', \tla{memInt}') appears in exactly one conjunct,
+satisfying Rule~3's condition.
+
+%──────────────────────────────────────────────────────────
+\subsection*{Derivation}
+
+\begin{align*}
+  &\EN{\tla{Do}(p) \lor \tla{Rsp}(p)}
+  \\[4pt]
+  %── Step 1: Rule 1
+  \equiv\;&
+    \EN{\tla{Do}(p)} \;\lor\; \EN{\tla{Rsp}(p)}
+    \why{(Rule 1: $\exists$ distributes over $\lor$)}
+  \\[6pt]
+  %── Step 2: Rule 2, applied to Do(p) and Rsp(p)
+  \equiv\;&
+    \Bigl[
+      (\tla{ctl}[p]=\texttt{"busy"}) \land \EN{A_{\mathrm{Do}}}
+    \Bigr]
+    \;\lor\;
+    \Bigl[
+      (\tla{ctl}[p]=\texttt{"done"}) \land \EN{A_{\mathrm{Rsp}}}
+    \Bigr]
+    \\[-2pt]
+  &\hfill
+    \text{\small(Rule 2: factor out state predicates $P_{\mathrm{Do}}$, $P_{\mathrm{Rsp}}$)}
+  \\[6pt]
+  %── Step 3: Rule 3, split each conjunction of assignments
+  \equiv\;&
+    \Bigl[
+      (\tla{ctl}[p]=\texttt{"busy"})
+      \land \EN{\tla{mem}'=\mathit{mem}_{\mathrm{new}}}
+      \land \EN{\tla{buf}'=\cdots}
+    \\[-2pt]
+  &\qquad\qquad
+      \land\; \EN{\tla{ctl}'=\cdots}
+      \land \EN{\tla{memInt}'=\tla{memInt}}
+    \Bigr]
+    \\[-2pt]
+  &\qquad\lor\;
+    \Bigl[
+      (\tla{ctl}[p]=\texttt{"done"})
+      \land \EN{\tla{memInt}'=\cdots}
+      \land \EN{\tla{ctl}'=\cdots}
+    \\[-2pt]
+  &\qquad\qquad
+      \land\; \EN{\tla{mem}'=\tla{mem}}
+      \land \EN{\tla{buf}'=\tla{buf}}
+    \Bigr]
+    \\[-2pt]
+  &\hfill
+    \text{\small(Rule 3: split each $A$ into per-variable factors)}
+  \\[6pt]
+  %── Step 4: Rule 4, each x'=exp is TRUE
+  \equiv\;&
+    \bigl[(\tla{ctl}[p]=\texttt{"busy"})
+          \land \true \land \true \land \true \land \true\bigr]
+    \;\lor\;
+    \bigl[(\tla{ctl}[p]=\texttt{"done"})
+          \land \true \land \true \land \true \land \true\bigr]
+    \\[-2pt]
+  &\hfill
+    \text{\small(Rule 4: $\EN{x'=\mathit{exp}}\equiv\true$ for each conjunct)}
+  \\[6pt]
+  %── Final result
+  \equiv\;&
+    \boxed{(\tla{ctl}[p]=\texttt{"busy"}) \;\lor\; (\tla{ctl}[p]=\texttt{"done"})}
+    \why{(simplify $P\land\true\equiv P$)}
+\end{align*}
+
+%──────────────────────────────────────────────────────────
+\subsection*{Verification table}
+
+\begin{center}
+\begin{tabular}{lccc}
+  \toprule
+  $\tla{ctl}[p]$ &
+    $\EN{\tla{Do}(p)}$ &
+    $\EN{\tla{Rsp}(p)}$ &
+    $\EN{\tla{Do}(p)\lor\tla{Rsp}(p)}$ \\
+  \midrule
+  \texttt{"rdy"}  & $\false$ & $\false$ & $\false$ \\
+  \texttt{"busy"} & $\true$  & $\false$ & $\true$  \\
+  \texttt{"done"} & $\false$ & $\true$  & $\true$  \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+%──────────────────────────────────────────────────────────
+\subsection*{Implication for liveness}
+
+$\mathrm{WF}_{\mathit{vars}}(\tla{Do}(p)\lor\tla{Rsp}(p))$ expands,
+by definition of WF, as
+\[
+  \Box\Diamond\lnot\EN{\tla{Do}(p)\lor\tla{Rsp}(p)}
+  \;\lor\;
+  \Box\Diamond\langle\tla{Do}(p)\lor\tla{Rsp}(p)\rangle_{\mathit{vars}},
+\]
+which, after substituting the derived expression, becomes
+\[
+  \Box\Diamond\,(\tla{ctl}[p]=\texttt{"rdy"})
+  \;\lor\;
+  \Box\Diamond\langle\tla{Do}(p)\lor\tla{Rsp}(p)\rangle_{\mathit{vars}}.
+\]
+This guarantees only that \emph{once} \tla{ctl}[p] leaves \texttt{"rdy"}
+(i.e.\ enters \texttt{"busy"} or \texttt{"done"}), the system must
+eventually take a \tla{Do} or \tla{Rsp} step.
+It imposes \emph{no} obligation on \tla{Req}(p): a processor may stay
+in \texttt{"rdy"} forever, making $\tla{ctl}[p]=\texttt{"rdy"}$
+continuously true and the disjunction continuously disabled.
+Hence $\mathrm{LISpec}$ does \emph{not} satisfy
+\[
+  \tla{FailingProp}
+  \;=\;
+  \forall p\in\tla{Proc}:\;
+  (\tla{ctl}[p]=\texttt{"rdy"})
+  \;\leadsto\;
+  (\tla{ctl}[p]=\texttt{"busy"}),
+\]
+and TLC confirms this with the two-state counterexample:
+
+\medskip
+\begin{center}
+\small
+\begin{tabular}{lp{10.5cm}}
+  \toprule
+  State 1 (initial) &
+    $\tla{ctl}=(\tla{p1}\mapsto\texttt{"rdy"})$,\;
+    $\tla{buf}=(\tla{p1}\mapsto\tla{noval})$,\;
+    $\tla{memInt}=(\tla{p1}\mapsto\tla{noval})$ \\
+  State 2 & Stuttering (the system idles forever) \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

@@ -1,0 +1,311 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
+\usepackage{mathtools}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false
+}
+
+\newcommand{\Proc}{\{0,1\}}
+\newcommand{\pc}{\mathit{Pc}}
+\newcommand{\vars}{\mathit{vars}}
+\newcommand{\flag}{\mathit{flag}}
+\newcommand{\victim}{\mathit{victim}}
+\newcommand{\cs}{\mathit{cs}}
+\newcommand{\TRUE}{\mathsf{TRUE}}
+\newcommand{\FALSE}{\mathsf{FALSE}}
+\newcommand{\UNCHANGED}{\mathsf{UNCHANGED}}
+\newcommand{\WF}{\mathsf{WF}}
+\newcommand{\Init}{\mathit{Init}}
+\newcommand{\Next}{\mathit{Next}}
+\newcommand{\Spec}{\mathit{Spec}}
+\newcommand{\Inv}{\mathit{Inv}}
+\newcommand{\Mutex}{\mathit{Mutex}}
+
+\title{Correctness Proof of Peterson's Two-Process Mutual Exclusion Algorithm}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Problem}
+We prove that Peterson's two-process mutual exclusion algorithm is correct. The proof considers both the safety property, namely mutual exclusion, and the liveness property, namely starvation freedom.
+
+\section{TLA+ Style Formalization}
+Let the two processes be indexed by $\Proc$. The variables are
+\[
+  \vars \triangleq \langle \pc,\flag,\victim\rangle,
+\]
+where $\pc$ and $\flag$ are functions over $\Proc$, and $\victim \in \Proc$.
+
+The initial condition is
+\[
+\Init \triangleq \forall i\in\Proc: \pc[i]=1 \land \flag[i]=\FALSE.
+\]
+
+For each process $i\in\Proc$, let $1-i$ denote the other process. The transition relation for process $i$ is:
+\begin{align*}
+\Next(i) \triangleq{}&
+  \bigl(\pc[i]=1 \land \pc'[i]=2 \land \flag'[i]=\TRUE
+      \land \UNCHANGED\langle \victim,\flag[1-i]\rangle\bigr) \\
+&\lor \bigl(\pc[i]=2 \land \pc'[i]=3 \land \victim'=i
+      \land \UNCHANGED\,\flag\bigr) \\
+&\lor \bigl(\pc[i]=3 \land \neg \flag[1-i] \land \pc'[i]=\cs
+      \land \UNCHANGED\langle \flag,\victim\rangle\bigr) \\
+&\lor \bigl(\pc[i]=3 \land \flag[1-i] \land \pc'[i]=4
+      \land \UNCHANGED\langle \flag,\victim\rangle\bigr) \\
+&\lor \bigl(\pc[i]=4 \land \victim=i \land \pc'[i]=3
+      \land \UNCHANGED\langle \flag,\victim\rangle\bigr) \\
+&\lor \bigl(\pc[i]=4 \land \victim\neq i \land \pc'[i]=\cs
+      \land \UNCHANGED\langle \flag,\victim\rangle\bigr) \\
+&\lor \bigl(\pc[i]=\cs \land \pc'[i]=1 \land \flag'[i]=\FALSE
+      \land \UNCHANGED\langle \victim,\flag[1-i]\rangle\bigr).
+\end{align*}
+
+The complete next-state relation and specification are
+\[
+  \Next \triangleq \Next(0) \lor \Next(1),
+\]
+\[
+  \Spec \triangleq \Init \land \Box[\Next]_{\vars}
+  \land \WF_{\vars}(\Next(0)) \land \WF_{\vars}(\Next(1)).
+\]
+
+We want to prove the following two properties:
+\[
+  \Mutex \triangleq \Box\neg(\pc[0]=\cs \land \pc[1]=\cs),
+\]
+\[
+  \forall i\in\Proc: (\pc[i]=2) \leadsto (\pc[i]=\cs).
+\]
+The first property is safety. The second property is starvation freedom.
+
+\section{Safety Proof}
+
+\subsection{Strengthened Invariant}
+The property $\Mutex$ alone is not inductive. For example, the state
+\[
+  \pc=\langle \cs,3\rangle,\qquad \flag=\langle \FALSE,\TRUE\rangle
+\]
+satisfies mutual exclusion, but process $1$ may move from line $3$ to the critical section, producing
+$\pc=\langle \cs,\cs\rangle$. Therefore, we prove a stronger invariant.
+
+Define
+\[
+\Inv \triangleq I_1 \land I_2,
+\]
+where
+\[
+  I_1 \triangleq \forall i\in\Proc: \flag[i]=\FALSE \iff \pc[i]=1,
+\]
+and
+\[
+  I_2 \triangleq \forall i\in\Proc:
+  \pc[i]=\cs \Rightarrow \bigl(\pc[1-i]\in\{1,2\} \lor \victim=1-i\bigr).
+\]
+
+Intuitively, $I_1$ says that $\flag[i]$ is false exactly when process $i$ is outside the entry protocol and critical section. The condition $I_2$ is the key mutual-exclusion invariant: if process $i$ is in the critical section, then either the other process has not yet reached line $3$, or the other process is the current victim and is therefore yielding priority.
+
+\subsection{$\Inv$ Implies Mutual Exclusion}
+Assume, for contradiction, that both processes are in the critical section:
+\[
+  \pc[0]=\cs \land \pc[1]=\cs.
+\]
+By $I_2$ with $i=0$,
+\[
+  \pc[1]\in\{1,2\} \lor \victim=1.
+\]
+Since $\pc[1]=\cs$, the first disjunct is false, so $\victim=1$.
+
+Similarly, by $I_2$ with $i=1$,
+\[
+  \pc[0]\in\{1,2\} \lor \victim=0.
+\]
+Since $\pc[0]=\cs$, the first disjunct is false, so $\victim=0$.
+
+Thus $\victim$ would have to be both $0$ and $1$, which is impossible. Therefore,
+\[
+  \Inv \Rightarrow \neg(\pc[0]=\cs \land \pc[1]=\cs).
+\]
+So $\Inv$ implies mutual exclusion.
+
+\subsection{Initial State Implies $\Inv$}
+In the initial state, for every $i\in\Proc$,
+\[
+  \pc[i]=1 \land \flag[i]=\FALSE.
+\]
+Therefore $I_1$ holds immediately. Also, no process is initially in the critical section, so the antecedent of $I_2$ is false for both processes. Hence $I_2$ also holds. Thus
+\[
+  \Init \Rightarrow \Inv.
+\]
+
+\subsection{Inductive Step}
+We now show that $\Inv$ is preserved by every transition:
+\[
+  \Inv \land [\Next]_{\vars} \Rightarrow \Inv'.
+\]
+A stuttering step trivially preserves $\Inv$, so it is enough to consider the seven possible branches of $\Next(i)$ for an arbitrary process $i$. The other process is denoted by $1-i$.
+
+\paragraph{Case 1: $1\to 2$ by process $i$.}
+Here $\pc'[i]=2$ and $\flag'[i]=\TRUE$.
+For $I_1'$, process $i$ satisfies $\pc'[i]\neq 1$ and $\flag'[i]=\TRUE$, while all relevant variables of process $1-i$ are unchanged.
+For $I_2'$, process $i$ is not in the critical section. If process $1-i$ was already in the critical section, then $I_2$ previously gave
+\[
+  \pc[i]\in\{1,2\}\lor \victim=i.
+\]
+Since this transition starts from $\pc[i]=1$, after the transition we have $\pc'[i]=2\in\{1,2\}$, so $I_2'$ still holds.
+
+\paragraph{Case 2: $2\to 3$ by process $i$.}
+Here $\pc'[i]=3$ and $\victim'=i$, while $\flag$ is unchanged.
+For $I_1'$, since $\pc[i]=2\neq 1$, $I_1$ implies $\flag[i]=\TRUE$, and this remains true after the step.
+For $I_2'$, process $i$ is not in the critical section. If process $1-i$ is in the critical section, then before the step $I_2$ was true because $\pc[i]=2\in\{1,2\}$; after the step, $\pc'[i]=3\notin\{1,2\}$, but $\victim'=i$, so the second disjunct of $I_2'$ holds.
+
+\paragraph{Case 3: $3\to \cs$ by process $i$.}
+This transition requires $\neg\flag[1-i]$. By $I_1$, this implies $\pc[1-i]=1$. Therefore, after process $i$ enters the critical section,
+\[
+  \pc'[1-i]=1\in\{1,2\},
+\]
+so $I_2'$ holds for process $i$. The condition for the other process is unchanged or vacuous.
+
+\paragraph{Case 4: $3\to 4$ by process $i$.}
+This transition requires $\flag[1-i]$. Process $i$ is not in the critical section after the step, so $I_2'$ for process $i$ is vacuous. If process $1-i$ is in the critical section, then by $I_2$ before the step,
+\[
+  \pc[i]\in\{1,2\}\lor \victim=i.
+\]
+Since the step starts from $\pc[i]=3$, the first disjunct is false; hence $\victim=i$. Because $\victim$ is unchanged in this step, $I_2'$ continues to hold for process $1-i$.
+
+\paragraph{Case 5: $4\to \cs$ by process $i$.}
+This transition requires $\victim\neq i$, so $\victim=1-i$. First, process $1-i$ cannot already be in the critical section. If it were, then $I_2$ for process $1-i$ would imply
+\[
+  \pc[i]\in\{1,2\}\lor \victim=i.
+\]
+But $\pc[i]=4$, so the first disjunct is false, and we would get $\victim=i$, contradicting the transition condition $\victim\neq i$.
+Thus process $1-i$ is not in the critical section. After process $i$ enters the critical section, $I_2'$ for process $i$ holds because
+\[
+  \victim'=\victim=1-i.
+\]
+
+\paragraph{Case 6: $4\to 3$ by process $i$.}
+This transition requires $\victim=i$. Process $i$ is not in the critical section after the step. If process $1-i$ is in the critical section, then $I_2$ before the step gives
+\[
+  \pc[i]\in\{1,2\}\lor \victim=i.
+\]
+Since $\pc[i]=4$, the first disjunct is false, and the second disjunct is exactly the transition condition. Because $\victim$ is unchanged, $I_2'$ remains true.
+
+\paragraph{Case 7: $\cs\to 1$ by process $i$.}
+Here $\pc'[i]=1$ and $\flag'[i]=\FALSE$, so $I_1'$ holds for process $i$, and the other process is unchanged.
+For $I_2'$, process $i$ is no longer in the critical section. Also, by the mutual-exclusion consequence of $\Inv$, process $1-i$ was not in the critical section before the step; since process $1-i$ is unchanged, it is still not in the critical section after the step. Thus $I_2'$ holds.
+
+All possible transitions preserve $\Inv$. Therefore $\Inv$ is an inductive invariant.
+
+\subsection{Safety Conclusion}
+We have shown
+\[
+  \Init \Rightarrow \Inv
+  \qquad\text{and}\qquad
+  \Inv \land [\Next]_{\vars}\Rightarrow \Inv'.
+\]
+Therefore,
+\[
+  \Spec \Rightarrow \Box\Inv.
+\]
+Since $\Inv$ implies mutual exclusion,
+\[
+  \Spec \Rightarrow \Box\neg(\pc[0]=\cs \land \pc[1]=\cs).
+\]
+Thus the safety property is proved.
+
+\section{Liveness Proof}
+
+\subsection{Fairness Assumption}
+The specification assumes weak fairness for both processes:
+\[
+  \WF_{\vars}(\Next(0))\land \WF_{\vars}(\Next(1)).
+\]
+This means that if a process's next action remains continuously enabled, then the process must eventually take a step. Since every control location has at least one enabled outgoing action, this assumption rules out executions in which one process is ignored forever by the scheduler.
+
+\subsection{Statement to Prove}
+We prove starvation freedom:
+\[
+  \forall i\in\Proc: (\pc[i]=2) \leadsto (\pc[i]=\cs).
+\]
+By symmetry, it is enough to prove the claim for process $0$.
+
+\subsection{Proof by Contradiction}
+Assume, for contradiction, that process $0$ reaches line $2$ but never reaches the critical section. By weak fairness for $\Next(0)$, process $0$ must continue to take steps. After it moves from line $2$ to line $3$, the only way for it to avoid the critical section forever is to move repeatedly between lines $3$ and $4$.
+
+Thus, from some point onward:
+\begin{itemize}[leftmargin=2em]
+  \item whenever process $0$ moves from line $3$, it must take the $3\to 4$ branch, because the $3\to\cs$ branch would enter the critical section. This requires $\flag[1]=\TRUE$;
+  \item whenever process $0$ moves from line $4$, it must take the $4\to 3$ branch, because the $4\to\cs$ branch would enter the critical section. This requires $\victim=0$;
+  \item process $0$ sets $\victim:=0$ when it moves from line $2$ to line $3$, and after that it does not change $\victim$ while it cycles between lines $3$ and $4$.
+\end{itemize}
+
+Now consider process $1$.
+
+\paragraph{Case A: Process $1$ also stays forever in the $3\leftrightarrow 4$ loop.}
+Then, after both processes have executed their $2\to 3$ transitions, neither process changes $\victim$ anymore. Therefore $\victim$ eventually becomes a constant value $v\in\{0,1\}$.
+
+If $v=0$, then when process $1$ is at line $4$, the condition $\victim\neq 1$ is true. Hence the transition $4\to\cs$ for process $1$ is enabled, and by weak fairness process $1$ must eventually enter the critical section. This contradicts the assumption that it stays forever in the $3\leftrightarrow 4$ loop.
+
+If $v=1$, then when process $0$ is at line $4$, the condition $\victim\neq 0$ is true. Hence the transition $4\to\cs$ for process $0$ is enabled, and by weak fairness process $0$ must eventually enter the critical section. This contradicts our assumption about process $0$.
+
+Thus process $1$ cannot stay forever in the $3\leftrightarrow 4$ loop.
+
+\paragraph{Case B: Process $1$ does not stay forever in the $3\leftrightarrow 4$ loop.}
+Then process $1$ either eventually enters the critical section and later exits, or it eventually stays outside the entry protocol. In either situation, there is a time at which process $1$ is at line $1$ with
+\[
+  \flag[1]=\FALSE,
+\]
+using the invariant $I_1$.
+
+While $\flag[1]=\FALSE$, if process $0$ is at line $3$, then the transition $3\to\cs$ for process $0$ is enabled. By weak fairness, process $0$ cannot be prevented forever from taking its enabled step, so it must eventually enter the critical section, contradicting the assumption.
+
+If process $0$ is at line $4$, then under the assumed infinite loop it eventually moves back to line $3$. If $\flag[1]$ is still false at that time, process $0$ enters the critical section by the previous argument.
+
+The only possible way to avoid this is for process $1$ to quickly re-enter the protocol before process $0$ takes the $3\to\cs$ step. But then process $1$ executes $1\to 2$ and $2\to 3$, setting
+\[
+  \flag[1]=\TRUE
+  \qquad\text{and}\qquad
+  \victim=1.
+\]
+Now, when process $0$ is at line $4$, the condition $\victim\neq 0$ is true, so the transition $4\to\cs$ for process $0$ is enabled. By weak fairness, process $0$ must eventually take this transition and enter the critical section. This is again a contradiction.
+
+Both cases lead to contradictions. Therefore process $0$ cannot remain forever outside the critical section after reaching line $2$. Hence
+\[
+  (\pc[0]=2)\leadsto(\pc[0]=\cs).
+\]
+By symmetry, the same proof applies to process $1$. Therefore,
+\[
+  \forall i\in\Proc: (\pc[i]=2)\leadsto(\pc[i]=\cs).
+\]
+The liveness property is proved.
+
+\section{Final Conclusion}
+The strengthened invariant $\Inv$ proves the safety property:
+\[
+  \Spec \Rightarrow \Box\neg(\pc[0]=\cs \land \pc[1]=\cs).
+\]
+The weak fairness assumptions for both processes prove starvation freedom:
+\[
+  \Spec \Rightarrow \forall i\in\Proc: (\pc[i]=2)\leadsto(\pc[i]=\cs).
+\]
+Therefore Peterson's two-process algorithm satisfies both mutual exclusion and starvation freedom, so it is correct with respect to the required safety and liveness properties.
+
+\end{document}

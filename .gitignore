@@ -1,0 +1,36 @@
+# macOS system files
+.DS_Store
+
+# Claude Code settings
+.claude/
+
+# TLAPS proof cache (auto-generated)
+.tlacache/
+
+# LaTeX build artifacts
+*.aux
+*.dvi
+*.log
+missfont.log
+
+# TLC model checker output (auto-generated)
+*.out
+*.tlc
+*.bin
+states/
+
+# PDFs (course materials and generated files — keep .tex source instead)
+*.pdf
+*.PDF
+
+# Lecture slides (course materials)
+*.pptx
+
+# Archives
+*.zip
+
+# Word documents
+*.docx
+
+# Data directories with course materials
+pdfs/

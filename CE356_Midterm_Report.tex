@@ -1,0 +1,314 @@
+% CE 356 Midterm Progress Report: Dijkstra's Self-Stabilization Algorithm
+% Authors: Tianyue Guo, Xiaoyu Zheng
+% Date: May 2026
+
+\documentclass[12pt, letterpaper]{article}
+
+% ===== PACKAGES =====
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{times}                    % Times New Roman
+\usepackage[margin=1in]{geometry}     % 1 inch margins
+\usepackage{setspace}                 % Double spacing
+\usepackage{graphicx}                 % Images
+\usepackage{booktabs}                 % Better tables
+\usepackage{array}                    % Table formatting
+\usepackage{amsmath, amssymb}         % Math
+\usepackage{hyperref}                 % Links
+\usepackage{cite}                     % Citations
+\usepackage{fancyhdr}                 % Headers/footers
+\usepackage{caption}                  % Figure captions
+\usepackage{float}                    % Figure placement
+\usepackage{enumitem}                 % List formatting
+\usepackage{xcolor}                   % Colors
+\usepackage{listings}                 % Code listings
+
+% ===== TLA+ CODE STYLE =====
+\lstdefinelanguage{tlaplus}{
+  morekeywords={MODULE, EXTENDS, CONSTANTS, CONSTANT, VARIABLES, VARIABLE,
+    ASSUME, THEOREM, AXIOM, LEMMA, PROPOSITION, COROLLARY,
+    IF, THEN, ELSE, LET, IN, CASE, OTHER,
+    TRUE, FALSE, BOOLEAN, STRING, Nat, Int, Real,
+    CHOOSE, DOMAIN, ENABLED, UNCHANGED, SUBSET, UNION,
+    SPECIFICATION, INVARIANT, PROPERTY, INSTANCE, WITH,
+    LOCAL, EXCEPT, WF_, SF_},
+  morekeywords=[2]{Init, Next, Spec, Fairness, TypeOK,
+    Nodes, States, LeftNeighbor, Privileged, Move, Step,
+    NumPrivileged, LegalState, StableLegality, Convergence,
+    Cardinality, Integers, FiniteSets},
+  sensitive=true,
+  morecomment=[s]{(*}{*)},
+  morecomment=[l]{\\*},
+  morestring=[b]",
+  literate=
+    {/\\}{{$\wedge$}}1
+    {\\/}{{$\vee$}}1
+    {=>}{{$\Rightarrow$}}1
+    {->}{{$\rightarrow$}}1
+    {<>}{{$\lozenge$}}1
+    {[]}{{$\square$}}1
+    {\\in}{{$\in$}}1
+    {\\notin}{{$\notin$}}1
+    {\\A}{{$\forall$}}1
+    {\\E}{{$\exists$}}1
+    {\\subseteq}{{$\subseteq$}}1
+    {\\cap}{{$\cap$}}1
+    {\\cup}{{$\cup$}}1
+    {#}{{$\neq$}}1
+    {~}{{$\lnot$}}1
+    {'}{{'}}1
+}
+
+\lstset{
+  language=tlaplus,
+  basicstyle=\small\ttfamily,
+  keywordstyle=\bfseries\color[rgb]{0.0,0.0,0.6},
+  keywordstyle=[2]\color[rgb]{0.0,0.4,0.0},
+  commentstyle=\itshape\color{gray},
+  stringstyle=\color[rgb]{0.6,0.0,0.0},
+  numbers=none,
+  frame=single,
+  framesep=6pt,
+  xleftmargin=12pt,
+  xrightmargin=12pt,
+  breaklines=true,
+  captionpos=b,
+  aboveskip=10pt,
+  belowskip=10pt,
+  tabsize=2
+}
+
+% ===== SETTINGS =====
+\doublespacing
+\setlength{\parindent}{0.5in}
+
+% Header/Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Dijkstra's Self-Stabilization Algorithm}
+\fancyhead[R]{CE 356 Term Project}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Hyperlink settings
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+% ===== DOCUMENT =====
+\begin{document}
+
+% ===== TITLE PAGE =====
+\begin{titlepage}
+    \centering
+    \vspace*{2in}
+    
+    {\LARGE\bfseries Specification and Verification of\\[0.3cm]
+    Dijkstra's Self-Stabilization Algorithm}\\[0.5cm]
+    
+    {\Large CE 356: Introduction to Formal Specification and Verification\\[0.2cm]
+    Term Project --- Midterm Progress Report}\\[2cm]
+    
+    {\large Tianyue Guo, Xiaoyu Zheng}\\[0.3cm]
+    {\large Northwestern University}\\[0.3cm]
+    {\large May 2026}
+    
+    \vfill
+\end{titlepage}
+
+
+% ===== 1. INTRODUCTION =====
+\section{Introduction}
+
+In distributed systems, ensuring correctness from arbitrary initial configurations is a fundamental challenge. Traditional approaches typically assume that the system starts from a well-defined initial state and then maintain correctness invariants throughout execution. However, in practice, transient faults such as memory corruption, message loss, or unexpected restarts can drive the system into an arbitrary and potentially invalid state. A system that can recover from such situations without external intervention is said to be self-stabilizing.
+
+The concept of self-stabilization was first introduced by Edsger W.\ Dijkstra in his 1974 paper \textit{``Self-stabilizing systems in spite of distributed control''} \cite{dijkstra1974}. In this paper, Dijkstra considered a ring of $N$ finite-state machines, indexed from $0$ through $N-1$, where each machine can observe only its own state and the state of its left neighbor. He defined a \textit{legitimate state} as one in which exactly one machine holds a privilege, and presented algorithms that guarantee the system will converge to a legitimate state from any arbitrary initial configuration within a finite number of steps. The most well-known of these is the $K$-state algorithm, which Dijkstra proved to be correct under the condition $K \geq N$.
+
+Although the algorithm is simple to describe, proving its correctness is less straightforward. The correctness argument involves two important properties: \textit{closure}, meaning that once the system reaches a legitimate state, it remains in one; and \textit{convergence}, meaning that from any state, the system eventually reaches a legitimate state. These two properties are closely related to safety and liveness in temporal logic, which makes the algorithm a suitable candidate for formal specification and verification.
+
+In this project, we formally specify Dijkstra's $K$-state self-stabilization algorithm in TLA$^+$, a language for specifying and reasoning about concurrent and distributed systems developed by Leslie Lamport \cite{lamport2002}. We use the TLC model checker to exhaustively verify both the closure and convergence properties on small instances. We also explore boundary cases where the algorithm is expected to fail, such as $K < N$, and examine algorithmic variants proposed in Dijkstra's original paper.
+
+
+% ===== 2. BACKGROUND =====
+\section{Background}
+
+\subsection{System Model}
+
+Dijkstra's self-stabilization algorithm operates on a system of $N$ machines arranged in a ring, indexed from $0$ through $N-1$. Each machine holds a state value drawn from the set $\{0, 1, \ldots, K-1\}$. The configuration of the entire system at any given moment can be described by the vector $(x[0],\, x[1],\, \ldots,\, x[N-1])$.
+
+Each machine can only observe its own state and the state of its left neighbor. Specifically, machine~$i$ (for $i > 0$) can observe $x[i]$ and $x[i-1]$, while machine~$0$ can observe $x[0]$ and $x[N-1]$. Machine~$0$ plays a distinguished role in the algorithm and is referred to as the \textit{bottom machine}; machine~$N-1$ is referred to as the \textit{top machine}.
+
+The system evolves through a sequence of discrete steps. At each step, a central demon selects one of the currently privileged machines (defined below) and allows it to execute its transition rule. The selection is nondeterministic: if multiple machines are privileged simultaneously, the demon may choose any one of them. (In Dijkstra's original formulation, the demon may select any machine, but commands to non-privileged machines have no effect on the system state; we model only effective transitions.) This nondeterminism models the unpredictable scheduling that occurs in real distributed systems.
+
+\subsection{The $K$-State Algorithm}
+
+The algorithm defines, for each machine, a privilege condition and a corresponding transition rule.
+
+For the bottom machine (machine~$0$):
+\begin{itemize}[nosep]
+    \item \textit{Privilege condition}: machine~$0$ is privileged if and only if $x[0] = x[N-1]$.
+    \item \textit{Transition rule}: $x[0] := (x[0] + 1) \bmod K$.
+\end{itemize}
+
+For every other machine~$i$ ($1 \leq i \leq N-1$):
+\begin{itemize}[nosep]
+    \item \textit{Privilege condition}: machine~$i$ is privileged if and only if $x[i] \neq x[i-1]$.
+    \item \textit{Transition rule}: $x[i] := x[i-1]$.
+\end{itemize}
+
+The key asymmetry is that the bottom machine becomes privileged when its state \textit{equals} that of its left neighbor (machine~$N-1$), while all other machines become privileged when their state \textit{differs} from that of their left neighbor. This asymmetry ensures that the system can never reach a deadlock: if no ordinary machine is privileged, then all machines share the same state value, which in turn satisfies the bottom machine's privilege condition.
+
+When an ordinary machine moves, it copies the state of its left neighbor, thereby losing its privilege. When the bottom machine moves, it increments its state modulo~$K$, producing a value that differs from its neighbors and effectively injecting a new ``token'' into the ring.
+
+To illustrate, consider a ring of 3 machines with $K = 3$. Suppose all machines have the same state, say $x = (0, 0, 0)$. Then no ordinary machine is privileged (since each matches its left neighbor), but machine~0 is privileged (since $x[0] = x[2]$). Machine~0 increments its state to~1, producing $(1, 0, 0)$. Now machine~1 is the only privileged machine (since $x[1] \neq x[0]$). When machine~1 copies $x[0]$, the configuration becomes $(1, 1, 0)$, and the privilege passes to machine~2. In this way, the unique privilege circulates around the ring.
+
+\subsection{Correctness Properties}
+
+Following Dijkstra's original paper \cite{dijkstra1974}, we define a \textit{legitimate state} (also called a \textit{legal state}) as a global configuration in which exactly one machine is privileged. Self-stabilization then requires two properties:
+
+\begin{itemize}
+    \item \textbf{Closure} (safety): If the system is in a legitimate state, then every subsequent step preserves legitimacy --- the system remains in a legitimate state forever after.
+    
+    \item \textbf{Convergence} (liveness): Starting from any arbitrary initial configuration, the system eventually reaches a legitimate state. Verifying convergence requires a fairness assumption to rule out pathological schedules in which a privileged machine is ignored indefinitely. In our specification, we impose fairness conditions ensuring that every continuously privileged machine will eventually be selected.
+\end{itemize}
+
+Dijkstra proved that both properties hold for the $K$-state algorithm whenever $K \geq N$. When $K < N$, the algorithm may fail to converge; we will use TLC to demonstrate this by finding counterexample traces for small instances.
+
+
+% ===== 3. TLA+ SPECIFICATION =====
+\section{TLA$^+$ Specification}
+
+\subsection{Module Structure and Constants}
+
+Our TLA$^+$ specification is contained in a single module, \texttt{DijkstraSelfStab}. We begin by importing the \texttt{Integers} module for arithmetic operations and the \texttt{FiniteSets} module for the \texttt{Cardinality} operator, which we use to count the number of privileged machines.
+
+\begin{lstlisting}
+EXTENDS Integers, FiniteSets
+
+CONSTANTS N, K
+ASSUME Assumption == N \in Nat \ {0} /\ K \in Nat \ {0}
+\end{lstlisting}
+
+The constants $N$ and $K$ represent the number of machines in the ring and the number of possible state values per machine, respectively. The \texttt{ASSUME} statement asserts that both are positive integers; TLC checks this before model checking begins.
+
+We do not include $K \geq N$ as a global assumption in the module, because we also use TLC to explore boundary cases where $K < N$. For correctness verification, we choose model values satisfying $K \geq N$; for counterexample exploration, we intentionally violate this condition.
+
+\subsection{State Representation}
+
+The global state of the system is captured by a single variable $x$, a function mapping each machine index to its current state value.
+
+\begin{lstlisting}
+VARIABLES x
+
+Nodes == 0..N-1
+States == 0..K-1
+TypeOK == x \in [Nodes -> States]
+\end{lstlisting}
+
+\texttt{Nodes} is the set of machine indices $\{0, 1, \ldots, N-1\}$, and \texttt{States} is the set of possible state values $\{0, 1, \ldots, K-1\}$. The predicate \texttt{TypeOK} serves as a type invariant: it asserts that $x$ is always a function from \texttt{Nodes} to \texttt{States}. We include this as a basic sanity check during model checking.
+
+\subsection{Privilege and Transition Rules}
+
+We first define a helper to identify each machine's left neighbor in the ring:
+
+\begin{lstlisting}
+LeftNeighbor(i) == IF i = 0 THEN N-1 ELSE i-1
+\end{lstlisting}
+
+The privilege condition and transition rule are then defined following the algorithm described in Section~2.2:
+
+\begin{lstlisting}
+Privileged(i) == IF i = 0
+                 THEN x[0] = x[N-1]
+                 ELSE x[i] # x[LeftNeighbor(i)]
+
+Move(i) == IF i = 0
+           THEN x' = [x EXCEPT ![0] = (x[0] + 1) % K]
+           ELSE x' = [x EXCEPT ![i] = x[LeftNeighbor(i)]]
+
+Step(i) == Privileged(i) /\ Move(i)
+\end{lstlisting}
+
+\texttt{Privileged(i)} returns \texttt{TRUE} if machine~$i$ currently holds a privilege. For the bottom machine ($i = 0$), the condition is equality with its left neighbor; for all other machines, the condition is inequality. \texttt{Move(i)} describes the state update: the bottom machine increments its state modulo~$K$, while ordinary machines copy their left neighbor's state. The expression \texttt{[x EXCEPT ![i] = v]} is the standard TLA$^+$ idiom for updating a single element of a function --- it produces a new function identical to $x$ except that position~$i$ maps to~$v$. Finally, \texttt{Step(i)} combines the privilege check with the move: a machine can only act if it is privileged.
+
+\subsection{Initial State and Next-State Relation}
+
+\begin{lstlisting}
+Init == x \in [Nodes -> States]
+
+Next == \E i \in Nodes : Step(i)
+\end{lstlisting}
+
+The initial state predicate \texttt{Init} allows $x$ to be any function from \texttt{Nodes} to \texttt{States}. This means TLC will explore all $K^N$ possible initial configurations, which is essential for verifying self-stabilization: the algorithm must work regardless of the starting state.
+
+The next-state relation \texttt{Next} uses an existential quantifier to model the central demon's nondeterministic choice. At each step, some machine~$i$ in \texttt{Nodes} executes \texttt{Step(i)}. TLC automatically explores all possible choices of~$i$, effectively simulating every possible schedule of the demon.
+
+\subsection{Fairness and Specification}
+
+\begin{lstlisting}
+Fairness == \A i \in Nodes : WF_x(Step(i))
+
+Spec == Init /\ [][Next]_x /\ Fairness
+\end{lstlisting}
+
+The \texttt{Fairness} condition imposes weak fairness on each machine's step action individually. \texttt{WF\_x(Step(i))} asserts that if \texttt{Step(i)} remains continuously enabled (i.e., machine~$i$ remains privileged), then \texttt{Step(i)} must eventually occur. This rules out pathological schedules in which the demon ignores a privileged machine forever, and corresponds to the fair demon assumed in Dijkstra's original paper. Since our specification models only effective transitions (as discussed in Section~2.1), we impose fairness on effective machine steps rather than on all demon commands. This is consistent with our abstraction.
+
+The complete specification \texttt{Spec} is the conjunction of three parts: the system starts in some state satisfying \texttt{Init}; every step is either a valid \texttt{Next} transition or a stuttering step (captured by \texttt{[][Next]\_x}); and the fairness condition holds throughout the execution.
+
+\subsection{Correctness Properties}
+
+\begin{lstlisting}
+NumPrivileged == Cardinality({i \in Nodes : Privileged(i)})
+LegalState == NumPrivileged = 1
+
+StableLegality == [](LegalState => []LegalState)
+Convergence == <>LegalState
+\end{lstlisting}
+
+\texttt{NumPrivileged} counts how many machines are currently privileged by computing the cardinality of the set of privileged machine indices. \texttt{LegalState} holds when exactly one machine is privileged, matching the definition of legitimate state from Section~2.3.
+
+The two key correctness properties are expressed as temporal formulas:
+
+\begin{itemize}
+    \item \texttt{StableLegality} (closure): At every point in the execution, if the system is in a legal state, then it remains in a legal state forever after. The temporal operator $\square$ means ``always,'' and the nesting $\square(P \Rightarrow \square P)$ captures the idea that once $P$ becomes true, it stays true. Intuitively, this asserts that legitimacy, once achieved, is preserved by every subsequent step.
+    
+    \item \texttt{Convergence} (liveness): The system eventually reaches a legal state, expressed using the temporal operator $\lozenge$ (``eventually''). This property relies on the fairness assumption defined above; without fairness, TLC would find counterexample traces in which the demon deliberately avoids progress.
+\end{itemize}
+
+
+% ===== 4. VERIFICATION RESULTS =====
+\section{Verification Results}
+
+\textit{(To be completed in the final report.)}
+
+
+% ===== 5. ALGORITHMIC MODIFICATIONS =====
+\section{Algorithmic Modifications}
+
+\textit{(To be completed in the final report.)}
+
+
+% ===== 6. CONCLUSION =====
+\section{Conclusion}
+
+\textit{(To be completed in the final report.)}
+
+
+% ===== REFERENCES =====
+\newpage
+\begin{thebibliography}{9}
+
+\bibitem{dijkstra1974}
+E.~W. Dijkstra, ``Self-stabilizing systems in spite of distributed control,''
+\textit{Communications of the ACM}, vol.~17, no.~11, pp.~643--644, 1974.
+
+\bibitem{lamport2002}
+L.~Lamport, \textit{Specifying Systems: The TLA$^+$ Language and Tools for Hardware and Software Engineers}.
+Boston, MA: Addison-Wesley, 2002.
+
+\end{thebibliography}
+
+\end{document}
